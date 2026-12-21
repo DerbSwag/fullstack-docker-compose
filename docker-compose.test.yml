@@ -1,0 +1,9 @@
+# Only use together with docker-compose.yml; this project owns disposable test data.
+services:
+  mysql:
+    container_name: ${COMPOSE_PROJECT_NAME}-mysql
+    restart: "no"
+  backend:
+    container_name: ${COMPOSE_PROJECT_NAME}-backend
+    restart: "no"
+    ports: !reset []

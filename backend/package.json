@@ -4,8 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node index.js"
+    "test": "node --test test/http.test.js",
+    "start": "node index.js",
+    "test:integration": "node --test test/integration.test.js",
+    "test:db-down": "node --test test/db-down.test.js"
   },
   "keywords": [],
   "author": "",

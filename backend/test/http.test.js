@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
+const { gzipSync } = require("node:zlib");
 const { createApp } = require("../src/app");
 
 async function withApp(t, query) {
@@ -33,13 +34,36 @@ test("GET /health hides database exception details", async (t) => {
   });
 });
 
+test("POST accepts gzip-compressed JSON through the updated body parser", async (t) => {
+  const user = { id: 7, name: "Ada", email: "ada@example.com" };
+  let queries = 0;
+  const request = await withApp(t, async (sql, values) => {
+    queries++;
+    if (sql.startsWith("INSERT")) {
+      assert.deepEqual(values, [user.name, user.email]);
+      return [{ insertId: user.id }];
+    }
+    return [[user]];
+  });
+  assert.deepEqual(await request("/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+    body: gzipSync(JSON.stringify({ name: user.name, email: user.email })),
+  }), { status: 201, body: user });
+  assert.equal(queries, 2);
+});
+
 for (const method of ["POST", "PUT"]) {
   test(`${method} rejects invalid input before querying the database`, async (t) => {
     let queries = 0;
     const request = await withApp(t, async () => { queries++; return []; });
     for (const body of [{}, { name: "Ada" }, { name: "", email: "a@example.com" },
       { name: "  ", email: "a@example.com" }, { name: 42, email: "a@example.com" },
-      { name: "Ada", email: {} }, { name: "x".repeat(256), email: "a@example.com" }]) {
+      { name: {}, email: "a@example.com" }, { email: "a@example.com" },
+      { name: "Ada", email: {} }, { name: "Ada", email: 42 },
+      { name: "Ada", email: "" }, { name: "Ada", email: "  " },
+      { name: "Ada", email: "x".repeat(256) },
+      { name: "x".repeat(256), email: "a@example.com" }]) {
       const response = await request(method === "POST" ? "/users" : "/users/999", {
         method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });

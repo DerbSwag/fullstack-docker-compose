@@ -21,8 +21,8 @@ bash scripts/test-compose.sh
 ```
 
 `npm test` starts an ephemeral HTTP server with a controlled pool fixture and makes
-real HTTP requests. It needs no MySQL. Expected: 10 passing tests covering health
-success/failure, invalid POST/PUT payloads, missing users and database failures for
+real HTTP requests. It needs no MySQL. Expected: 11 passing tests covering health
+success/failure, valid gzip JSON parsing, invalid POST/PUT payloads, missing users and database failures for
 GET/POST/PUT/DELETE. Invalid input must return 400 before querying the DB; missing
 users return 404. Failure responses must contain only the expected generic message.
 
@@ -36,7 +36,7 @@ or volume. Run one copy at a time.
 The suite:
 
 1. Starts fresh MySQL 9.7.2 and backend containers, then waits for health.
-2. Verifies non-root runtime and runs all 10 backend HTTP tests inside the image.
+2. Verifies non-root runtime and runs all 11 backend HTTP tests inside the image.
 3. Calls the running API backed by real MySQL: health 200, list/create/update/delete,
    duplicate-email failure 500 without SQL details, invalid payload 400, and missing
    update/delete 404. The test creates its own uniquely named record.
@@ -71,7 +71,7 @@ Testing used a temporary Dockerfile outside the repository, identical to
 `backend/Dockerfile` except for the dependency installation step:
 
 ```dockerfile
-RUN --mount=type=secret,id=proxy_ca,required=true NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca npm ci --omit=dev
+RUN --mount=type=secret,id=proxy_ca,required=true NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca npm ci --omit=dev --cache=/tmp/npm-build-cache && rm -rf /tmp/npm-build-cache
 ```
 
 Set `TEST_BACKEND_DOCKERFILE` to that temporary file. Arguments to the script are
@@ -100,3 +100,37 @@ snapshot with a secrets scanner using redaction. Keep dependencies, generated bu
 output, local env files, reports and session CA files out of the commit. Investigate
 secret findings without printing the secret. Local commit only; no merge, push,
 image publication or deployment.
+
+## Dependency remediation verification
+
+After a dependency change, use the lockfile and check both full and production-only
+inventories. The production-only audit does not substitute for the full audit:
+Vite and PostCSS tooling remain security-relevant development/build dependencies.
+Use a writable npm cache in Cloud as described above.
+
+```bash
+(cd backend && npm ci && npm audit && npm audit --omit=dev && npm test)
+(cd frontend && npm ci && npm audit && npm audit --omit=dev && npm run lint && npm run build)
+/workspace/scratch/bin/actionlint  # or actionlint installed on PATH
+bash scripts/test-compose.sh
+```
+
+The current HTTP suite has 11 tests. The gzip test verifies valid compressed JSON
+still reaches the users handler after the body-parser upgrade; it is not an exploit
+reproduction. POST/PUT invalid cases cover both name and email types, missing fields,
+blank strings and 256-character values. Separate real-MySQL tests exercise actual
+constraint failures and the disconnected database, rather than relying only on mocks.
+
+Compare the original stack's container IDs, start times and health before/after the
+isolated suite. Verify that its test containers/network/volume are gone afterward.
+For a session-specific Docker build, remove the temporary npm cache in the same RUN
+step so build logs are not retained. Check saved image layers and configuration for
+actual session proxy URL/CA contents without printing them; a scan reporting zero
+files is not verification. Do not disable TLS or commit the temporary Dockerfile,
+CA, image archive, local reports or dependency directories. Review every lockfile
+URL for HTTPS registry continuity and absence of embedded credentials.
+
+Update [Remediation Implemented](REMEDIATION.md#remediation-implemented) with package
+versions, advisory applicability, command results and remaining limits. Follow the
+3-strike rule: stop if the same underlying cause fails three times, record the cause
+and evidence, and do not repeat the same attempt or relax security checks.

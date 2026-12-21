@@ -41,10 +41,11 @@ cherry-picked; relevant changes were applied manually.
 - Rewrote README for current local use and absent server deployment. The example
   backend image is built locally; old deployment scripts remain historical source.
 
-## Initial verification at 3bf23cf
+## Initial local verification at 3bf23cf (before push)
 
 Verification used the baseline above plus this branch's changes on the selected
-Cloud environment. These are local results; no remote CI/deployment was run.
+Cloud environment before the first branch push. These are historical local
+results at `3bf23cf`; no remote CI or deployment had run during that phase.
 
 | Check | Observed result |
 | --- | --- |
@@ -69,13 +70,18 @@ build. The first isolated MySQL startup failed reading the checkout's mode-600
 `init.sql`; a local mode-644 adjustment resolved that. Only the final adapted suite
 completed successfully. Details and reproduction options are in the test procedure.
 
-## Verification limitations
+## Historical verification limitations before push
 
-- No GitHub-hosted workflow execution was triggered; local commands and actionlint
-  provide evidence for proposed CI, not a claim of green remote checks.
-- Default container npm installation failed in this managed session; the temporary
-  proxy/CA build adaptation is documented in [test procedure](PR_CI_VALIDATION.md).
-  This is not an unmodified-Dockerfile build success claim.
+These limitations describe the local-only phases at `3bf23cf` and `567f48e`,
+before the later authorized push and Draft PR #17. They are not the current remote
+CI status; see [Remote CI Verification](#remote-ci-verification).
+
+- No GitHub-hosted workflow execution had been triggered during those local phases;
+  their local commands and actionlint results did not establish remote CI success.
+- Default container npm installation failed in that managed Cloud environment; the
+  temporary proxy/CA adaptation is documented in [test procedure](PR_CI_VALIDATION.md).
+  The local image-build evidence used that adaptation. Run #38 separately confirmed
+  a normal build of the tracked Dockerfile on a GitHub-hosted runner.
 - The initial commit left three backend dependency findings open. The follow-up
   below fixes these and the frontend development findings discovered by a fresh audit.
   Zero audit findings means none reported by the current advisory database, not a
@@ -84,7 +90,7 @@ completed successfully. Details and reproduction options are in the test procedu
   production controls remains outside this remediation. No current GCP/IAM/server
   state or historical operational claims were revalidated.
 
-## Initial local delivery
+## Initial local delivery (before push)
 
 Initial commit: `3bf23cff5b8a67477a17520cca21974136b25b01`,
 `chore: retire GCP CD and harden tested backend CI`, on
@@ -155,10 +161,13 @@ optional platform-package changes. Express remains 5.2.1 and React is unchanged.
 Both lockfiles retain HTTPS registry.npmjs.org URLs without embedded credentials.
 No audit threshold or existing test gate was weakened.
 
-### Follow-up verification
+### Local dependency verification at 567f48e (before push)
 
-All results below were obtained after the lockfile updates. npm CI/audit commands
-used workspace caches to avoid the known non-writable home-cache path.
+All results in this subsection were obtained locally after the lockfile updates,
+before the first push, and delivered in commit
+`567f48eb4f310014501eed66ad925c3f59dc567f`. npm CI/audit commands used workspace
+caches to avoid the known non-writable home-cache path. These local results are
+preserved independently of the later remote CI evidence below.
 
 | Command/check | Observed result |
 | --- | --- |
@@ -181,11 +190,13 @@ The full container suite has 13 Node tests (11 HTTP + 1 real-DB + 1 DB-down),
 plus runtime UID, recovery and isolation assertions. The 11 host HTTP tests repeat
 the same HTTP suite; they are not 11 additional distinct scenarios. Test image:
 `sha256:b946c89829d33c0b4c41c435bb28d17fb0543ba67c172b0fa3d512754e6ecdc5`.
-No known audit findings remain in either current project inventory. npm audit
-does not cover base-image OS packages or the globally bundled npm CLI; no image
-vulnerability scanner was run. No major upgrades were required. Historical GCP evidence, browser/proxy behavior, remote GitHub checks and
-public deployment were not tested. The unmodified Dockerfile still requires the
-managed session's build networking adjustment here; normal CI is unchanged.
+At that local verification, both projects' full and production-only npm audits
+reported no findings. npm audit does not cover base-image OS packages or the
+globally bundled npm CLI; no image vulnerability scanner was run. No major upgrades
+were required. That local phase did not test remote GitHub checks, browser/proxy
+behavior, public deployment or historical GCP state. Its networking adjustment was
+specific to the selected managed Cloud environment. A normal tracked-Dockerfile
+build was subsequently verified in remote run #38 below.
 
 Local evidence is retained outside Git in `/workspace/scratch/`: four
 `*-audit-before.json` and four `*-audit-after.json` reports, `dependency-compose-test.log`,
@@ -194,10 +205,12 @@ saved image. These are environment-local artifacts, not committed product files.
 The failed Vite 8.2.5 lookup and the zero-file legacy image probe were each resolved
 by a different supported approach; no cause failed three times and no gate was bypassed.
 
-Follow-up delivery is a new local Conventional Commit,
+That before-push follow-up was delivered as a local Conventional Commit,
 `fix: resolve backend and frontend dependency advisories`, on
 `maintenance/retire-gcp-ci-hardening`. The original 3bf23cf commit is not amended.
-No merge, push, image publication, deployment or retired-server connection occurred.
+No push had occurred at completion of that local-only phase. The subsequent
+user-authorized branch push and Draft PR are recorded below. No merge, image
+publication, deployment or retired-server connection occurred in either phase.
 
 ### Reusable findings
 
@@ -212,3 +225,47 @@ follow manifest.json and decompress each layer, rather than scan only legacy
 `*/layer.tar` names. The corrected check read all eight layers and 4,114 files plus
 configuration. No session proxy URLs or CA contents were found. The first legacy
 layout probe read zero files and was not accepted as verification.
+
+## Remote CI Verification
+
+After the local phases above, the user authorized pushing
+`maintenance/retire-gcp-ci-hardening` and opening
+[Draft PR #17](https://github.com/DerbSwag/fullstack-docker-compose/pull/17) against
+`main`. The remote branch and PR head were
+`567f48eb4f310014501eed66ad925c3f59dc567f`; base main was
+`951b4ac29ca1c7f6a04edc94f60a6f34294f7d7c`.
+
+[CI run #38](https://github.com/DerbSwag/fullstack-docker-compose/actions/runs/50765899909)
+for that PR head completed successfully on 2026-12-21 (UTC). Both job statuses and
+job logs were checked; this result does not rely on an overall status alone.
+
+| Remote job | Result and log evidence |
+| --- | --- |
+| [validate](https://github.com/DerbSwag/fullstack-docker-compose/actions/runs/50765899909/job/156656412429) | Success. Compose configuration and backend syntax passed; runner-host backend HTTP tests 11/11, 0 failed; frontend lint/build and non-empty build-output validation passed. Backend/frontend dependency installs each reported 0 vulnerabilities. Frontend build artifact upload succeeded. |
+| [integration](https://github.com/DerbSwag/fullstack-docker-compose/actions/runs/50765899909/job/156656565253) | Success. Built the tracked backend Dockerfile normally; container HTTP tests 11/11, real-MySQL CRUD/invalid-input/not-found/duplicate-key test 1/1, stopped-DB test 1/1; all 0 failed. Runtime uid=1000(node)/gid=1000(node). MySQL/backend became healthy after DB restart; the script's health-200 assertion and cleanup completed. Disposable containers, network and volume were removed. |
+
+The integration runner used Docker Engine `29.4.2` and Compose `v5.1.3`. Its build
+used the repository Dockerfile without a temporary Cloud Dockerfile, session proxy
+host mapping or session CA secret override. npm ci --omit=dev in the image reported
+0 vulnerabilities. Thus the earlier temporary proxy/CA requirement is a limitation
+of the managed Cloud local environment, not a failure of the normal remote build.
+The 11 runner-host HTTP tests repeat the same suite as the 11 container HTTP tests;
+the container suite has 13 Node tests total (11 HTTP + 1 real-DB + 1 DB-down).
+
+No CI fixes, skipped tests or reduced gates were required for run #38. This section
+records evidence for the exact head SHA above, not a CI result for later commits.
+Consult PR #17's checks and description for verification of its current head.
+
+### Remaining verification limits and lab scope
+
+- Remote dependency-install audit summaries are distinct from the explicit full
+  and production-only npm audits recorded in the earlier local phase. They do not
+  prove that all dependencies are free of vulnerabilities.
+- No base-image OS or globally bundled npm CLI vulnerability scan was performed.
+- No browser/reverse-proxy integration, API authentication or broader production
+  controls were verified. This remains a lab API without authentication and has
+  no current server deployment.
+- GCP and the former server remain retired. No GCP/IAM/server state was probed or
+  restored; historical lab claims were not revalidated.
+- PR #17 remains Draft. There was no merge, image publication or deployment, and
+  PR #15/#16 were neither merged nor closed as part of this work.

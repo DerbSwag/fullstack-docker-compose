@@ -11,3 +11,6 @@
   backend integration checks and read-only workflow permissions.
 - Document frontend remediation, local incident, operation/cleanup and verification.
   GCP remains historical; there is no current server deployment.
+- Update `backend/package-lock.json` via `npm audit fix` (`mysql2@3.27.0`, resolving
+  `GHSA-f763-mv98-7rv9`), enable default TLS in `backend/src/db.js` for
+  `caching_sha2_password`, and switch the `mysql` Compose healthcheck to TCP.

@@ -453,3 +453,42 @@ Validation is limited to exact JSONL fields/types/ISO-8601 parsing, documentatio
 links, whitespace and redacted secret checks of the affected/staged files. It is
 not a Docker test, capacity fix, cleanup or fourth test attempt. Delivery is a new
 local Conventional Commit; commit 85baa8d remains unchanged. No push or merge.
+
+### Post-import verification and mysql2/healthcheck fix (2026-12-22)
+
+After importing `feature/frontend-proxy-e2e` at `133aa1d3c149023011908144363e4ea5563e7a9e`
+into a new environment (`overlayfs` on `/var/lib/docker`, 85 GiB available of 98 GiB;
+workspace 85 GiB available, 1% inodes used), sequential verification uncovered one
+dependency advisory and two runtime/startup issues:
+
+1. **Backend dependency advisory (`GHSA-f763-mv98-7rv9`):** `npm audit` flagged
+   `mysql2 <=3.24.6` (high severity SQL injection under `NO_BACKSLASH_ESCAPES`).
+   Running `npm audit fix` in `backend/` updated `backend/package-lock.json` to
+   `mysql2@3.27.0` (`sql-escaper@1.10.5`, removed `named-placeholders@1.1.6`),
+   bringing all four project audit reports (`backend`/`frontend` full and
+   `--omit=dev`) to 0 findings.
+2. **`mysql2@3.27.0` `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`:** `mysql2@3.27.0` changed
+   `allowPublicKeyRetrieval` to default `false`, which fails against MySQL 9.7.2's
+   `caching_sha2_password` over non-TLS connections. `backend/src/db.js` now enables
+   TLS by default (`ssl: { rejectUnauthorized: false }`, overridable with
+   `DB_SSL=false`) to match MySQL 9.7.2's default TLS channel.
+3. **Premature MySQL healthcheck:** `mysqladmin ping -h localhost` used the Unix
+   socket during MySQL's temporary `--skip-networking` initialization server, marking
+   `mysql` healthy before TCP port 3306 was listening. `docker-compose.yml` now checks
+   `mysqladmin ping -h 127.0.0.1 --protocol=TCP -u root -p$$MYSQL_ROOT_PASSWORD`.
+
+| Check / command | Observed result |
+| --- | --- |
+| Backend `npm ci` / `npm test` / `npm audit` / `npm audit --omit=dev` | 11/11 HTTP tests passed; 0 audit findings |
+| Frontend `npm ci` / `npm run lint` / `npm run build` / `npm audit` / `npm audit --omit=dev` | Lint (0 warnings/0 errors) and build passed; 0 audit findings |
+| `bash scripts/test-compose.sh` | Exit 0: non-root `uid=1000(node)`, 11 HTTP + 1 real-MySQL integration + 1 DB-down + MySQL recovery + cleanup passed |
+| `bash scripts/test-e2e.sh` | Exit 0: non-root `uid=1000(node)` for backend/frontend, 4 Chromium CRUD/proxy + 1 DB-down + MySQL recovery + proxied `/api/health` 200 + cleanup passed |
+
+Remaining limits:
+- `backend/src/db.js` uses `rejectUnauthorized: false` for MySQL 9.7.2's self-signed
+  certificate without CA pinning.
+- Zero `npm audit` findings covers project lockfile inventories only, not base-image OS
+  or global npm packages.
+- The planned `npm` exit-42 cleanup fault-injection check was not executed.
+- Remote CI for `feature/frontend-proxy-e2e` has not run; no push, merge, or deploy
+  was performed, and the application remains unauthenticated.

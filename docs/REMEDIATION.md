@@ -497,12 +497,12 @@ dependency advisory and two runtime/startup issues:
 | Frontend `npm ci` / `npm run lint` / `npm run build` / `npm audit` / `npm audit --omit=dev` | Lint (0 warnings/0 errors) and build passed; 0 audit findings |
 | `bash scripts/test-compose.sh` | Exit 0: non-root `uid=1000(node)`, 11 HTTP + 1 real-MySQL integration + 1 DB-down + MySQL recovery + cleanup passed |
 | `bash scripts/test-e2e.sh` | Exit 0: non-root `uid=1000(node)` for backend/frontend, 4 Chromium CRUD/proxy + 1 DB-down + MySQL recovery + proxied `/api/health` 200 + cleanup passed |
+| Controlled `npm` exit-42 fault check (`scripts/test-e2e.sh`) | Exit 42 preserved; `fullstack-frontend-e2e` containers, volumes, and networks all 0 after EXIT trap cleanup |
+| `actionlint` v1.7.12 | Exit 0: 0 errors in `.github/workflows/ci.yml` |
 
 Remaining limits:
 - `backend/src/db.js` uses `rejectUnauthorized: false` for MySQL 9.7.2's self-signed
   certificate without CA pinning.
 - Zero `npm audit` findings covers project lockfile inventories only, not base-image OS
   or global npm packages.
-- The planned `npm` exit-42 cleanup fault-injection check was not executed.
-- Remote CI for `feature/frontend-proxy-e2e` has not run; no push, merge, or deploy
-  was performed, and the application remains unauthenticated.
+- Application remains unauthenticated; Vite dev proxy is for local dev/test only.

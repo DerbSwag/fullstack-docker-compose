@@ -311,9 +311,10 @@ with a heading, preventing normal correction and retry.
   protection settings or publish/deploy paths were added or modified.
 - Updated README quickstart/architecture, frontend README, test guide, INCIDENTS,
   RUNBOOK and CHANGELOG. Structured complex learnings are in
-  `.learnings/session_learnings.jsonl`; no existing schema was available, so the
-  record includes the stated schema_version/timestamp/problem/root_cause/resolution/
-  verification/prevention fields and an explicit status.
+  `.learnings/session_learnings.jsonl`. A documentation-only follow-up normalizes
+  both records to the user-required timestamp/category/trigger/root_cause/resolution/
+  impacted_files/rule_candidate schema, preserving timestamps and facts. The disk
+  resolution explicitly remains blocked awaiting a user capacity decision.
 
 ### Actual local verification and evidence
 
@@ -375,6 +376,55 @@ but start times differed from the initial snapshot. No command in this task
 stopped, recreated or restarted the normal stack; only the initial successful
 E2E-run comparison established unchanged start times throughout that run.
 
+### Read-only capacity snapshot (2026-12-22 01:35 UTC)
+
+This snapshot is a read-only diagnostic after the three failed capacity attempts,
+not another test run or evidence of resolved capacity. No files, caches, Docker
+resources or environment capacity were changed during that diagnostic.
+
+- Workspace: total 8,417,406,976 bytes (about 7.84 GiB), user-available
+  2,506,424,320 bytes (about 2.33 GiB); df rounded that to 2.4G. Inodes were 22% used.
+- Docker reports VFS, data root `/home/dockerd/.local/share/docker`. Direct df/du of
+  that directory returned Permission denied. Therefore physical Docker-root usage
+  and its exact effective quota were not established; workspace free space alone
+  cannot establish sufficient daemon capacity.
+- Docker's logical summary: 7 images / 1.433 GB, 2 active containers, one active
+  normal-stack volume / 215.5 MB, and 166.4 MB build cache. Reported reclaimable
+  images were only 17.66 MB and build cache 172.1 kB. Logical/shared sizes must not
+  be added as physical VFS usage or promised cleanup savings.
+- No containers, volumes or networks remained for `fullstack-frontend-e2e` or
+  `fullstack-remediation-test`.
+- Normal containers `fullstack-mysql` (3c7a34bda591) and `fullstack-backend`
+  (79e5281e196c) retained their snapshot IDs and were running/healthy. StartedAt
+  was 2026-12-22 00:39:48 UTC, versus 2026-12-21 08:34:59 UTC in
+  `/workspace/scratch/proxy-original-stack-before.txt`. This does not establish
+  that they never restarted. No normal-stack lifecycle command was issued by the
+  diagnostic.
+
+Proposed owned temporary cleanup candidates, not deleted:
+
+| Path | Allocated size (MiB) |
+| --- | ---: |
+| `/workspace/scratch/dependency-backend-image.tar` | 171.46 |
+| `/workspace/scratch/npm-frontend-cache` | 202.66 |
+| `/workspace/scratch/npm-backend-cache` | 4.90 |
+| `/workspace/scratch/actionlint.tar.gz` | 1.98 |
+| `/workspace/scratch/gitleaks.tar.gz` | 5.32 |
+| `/workspace/scratch/dependency-final-staged-0twen5fl` | 0.43 |
+| `/workspace/scratch/dependency-staged-9z3hxylw` | 0.43 |
+| `/workspace/scratch/docs-ci38-staged-rbyhvcmz` | 0.43 |
+| `/workspace/scratch/frontend-e2e-staged-p7jynzr4` | 0.50 |
+| `/workspace/scratch/staged-secret-scan` | 0.41 |
+
+The measured total was about 388.53 MiB. Even reclaiming that estimate would leave
+only about 2.71 GiB user-available; it does not guarantee sufficient Docker capacity.
+Caches/downloads would need fetching again when required. Preserve evidence and
+normal-stack data. `proxy-e2e-images.tar` was already absent and is not counted.
+Any cleanup or capacity change requires the user's next decision; it has not been
+performed. The initial real-browser E2E 5/5 success remains historical evidence;
+fresh backend recovery and the planned npm-fault check remain incomplete. No
+fourth container attempt was made.
+
 Remote CI for this new branch has not run: no push is authorized or performed.
 The new job's browser installation on GitHub-hosted runners remains unverified.
 No base-image OS/global npm vulnerability scan or production browser/proxy test
@@ -392,3 +442,14 @@ node_modules, dist, local env, failure artifacts, session Dockerfiles/CA, logs a
 archives are excluded. No push, merge, publication, deployment or GCP connection
 was performed. The documented incomplete backend-suite result remains a limitation;
 this local commit does not declare it passed.
+
+
+### Learning-schema and diagnostic documentation follow-up
+
+This follow-up changes only `.learnings/session_learnings.jsonl`, this document and
+`RUNBOOK.md`. Both learning timestamps and the original passing/blocked facts are
+preserved; no application, test script, workflow or dependency was changed.
+Validation is limited to exact JSONL fields/types/ISO-8601 parsing, documentation
+links, whitespace and redacted secret checks of the affected/staged files. It is
+not a Docker test, capacity fix, cleanup or fourth test attempt. Delivery is a new
+local Conventional Commit; commit 85baa8d remains unchanged. No push or merge.

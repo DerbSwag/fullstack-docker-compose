@@ -51,3 +51,23 @@ of sufficient daemon capacity. Stop at three failures, retain logs and request
 additional storage/a larger environment; do not stop the normal stack or run a
 broad prune. See remediation for passing E2E results and the incomplete fresh
 backend recovery check.
+
+
+### Read-only snapshot and decision gate (2026-12-22)
+
+The 01:35 UTC diagnostic measured 2,506,424,320 bytes (about 2.33 GiB) available
+to the workspace user. Direct access to Docker's VFS data root was denied, so its
+physical use/quota remains unverified. Proposed owned temporary artifacts total
+about 388.53 MiB; reclaiming that estimate would leave only about 2.71 GiB and
+still would not establish adequate capacity. Nothing was removed. See the exact
+[candidate paths and snapshot](docs/REMEDIATION.md#read-only-capacity-snapshot-2026-12-22-0135-utc).
+
+Neither disposable test project had leftover containers, networks or volumes.
+The normal containers retained IDs 3c7a34bda591 and 79e5281e196c and were healthy,
+but their StartedAt values changed from the old snapshot; do not claim that they
+never restarted. The diagnostic did not run lifecycle commands on them.
+
+Keep the initial E2E 5/5 result separate from the fresh backend suite's blocked
+recovery and the npm-fault check that was not reached. Await the user's capacity
+or cleanup choice before any new container attempt; this read-only snapshot does
+not reset the 3-strike stop or authorize test number four.

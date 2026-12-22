@@ -3,3 +3,5 @@ node_modules/
 dist/
 *.bak
 *.pre-hardening
+test-results/
+playwright-report/

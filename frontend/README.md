@@ -1,16 +1,17 @@
-# React + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + Vite development UI for the users CRUD API. See the [root README](../README.md)
+for Docker Compose quickstart, architecture and lab scope.
 
-Currently, two official plugins are available:
+`npm ci && npm run dev` starts Vite on port 3000 with a server-side `/api` proxy.
+`API_PROXY_TARGET` defaults to `http://127.0.0.1:3001` for host use; Compose supplies
+`http://backend:3001`. The `/api` prefix is removed before forwarding. This variable
+is server-only and must not be renamed to a `VITE_` variable or contain credentials.
+Vite preview inherits this proxy for local previews; it is not a production server.
+Hosting static dist elsewhere needs a separately reviewed reverse proxy.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Run `npm run lint` and `npm run build` for static checks. To run real browser tests,
+install Chromium with `npx playwright install --with-deps chromium`, then run
+`bash scripts/test-e2e.sh` from the repository root. The script sets the required
+disposable-project guard and base URL; running `npm run test:e2e` directly refuses
+to target an unspecified stack. See the [test guide](../docs/PR_CI_VALIDATION.md).

@@ -1,14 +1,16 @@
 function UserList({ users, editingId, editName, editEmail, onStartEdit, onNameChange, onEmailChange, onUpdate, onDelete }) {
   return users.map((user) => (
-    <div key={user.id}>
+    <article key={user.id} aria-label={`User ${user.id}`}>
       {editingId === user.id ? (
         <>
           <input
+            aria-label="Edit name"
             type="text"
             value={editName}
             onChange={(event) => onNameChange(event.target.value)}
           />
           <input
+            aria-label="Edit email"
             type="email"
             value={editEmail}
             onChange={(event) => onEmailChange(event.target.value)}
@@ -29,7 +31,7 @@ function UserList({ users, editingId, editName, editEmail, onStartEdit, onNameCh
           </button>
         </>
       )}
-    </div>
+    </article>
   ));
 }
 

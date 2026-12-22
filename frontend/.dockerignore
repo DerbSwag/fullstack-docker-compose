@@ -4,3 +4,8 @@ dist
 .gitignore
 Dockerfile
 npm-debug.log
+.env*
+test-results
+playwright-report
+e2e
+playwright.config.js

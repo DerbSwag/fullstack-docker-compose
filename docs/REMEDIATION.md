@@ -267,5 +267,128 @@ Consult PR #17's checks and description for verification of its current head.
   no current server deployment.
 - GCP and the former server remain retired. No GCP/IAM/server state was probed or
   restored; historical lab claims were not revalidated.
-- PR #17 remains Draft. There was no merge, image publication or deployment, and
-  PR #15/#16 were neither merged nor closed as part of this work.
+- At the run #38 verification point, PR #17 was Draft and PR #15/#16 had not
+  been merged or closed by that phase. The subsequent frontend baseline below is
+  main after PR #17 was merged and #15/#16 were superseded. Neither event is a
+  deployment or image publication.
+
+
+## Frontend proxy and browser remediation (local only)
+
+### Baseline and problem
+
+This phase began with a clean tree and preserved the earlier branch/commits. A new
+`feature/frontend-proxy-e2e` branch was created from fetched main
+`8848fd984e195e440934949a560b7b1811f3edef` (PR #17 merged). No applicable repository
+or parent AGENTS.md was found. No new push, merge, remote workflow trigger, image
+publication or server/GCP connection is part of this phase.
+
+At that baseline, frontend fetch used `/api/users`, backend routes used `/users`,
+and Vite lacked the rewrite previously provided by the retired host's Nginx.
+A successful direct backend health check and frontend build therefore did not
+establish UI CRUD functionality. Any API error also replaced the entire form/list
+with a heading, preventing normal correction and retry.
+
+### Remediation Implemented: frontend CRUD
+
+- Vite now proxies only the `/api` path boundary and strips that prefix. Host mode
+  defaults to http://127.0.0.1:3001; Compose supplies http://backend:3001. The
+  server-only API_PROXY_TARGET is neither a VITE_* variable nor browser define.
+  The strict development port avoids silent origin changes.
+- Added a frontend Compose service with a loopback host port, backend health
+  dependency, proxied health check and non-root node runtime/install. No normal
+  stack was recreated to test the new service.
+- API errors render as an accessible inline alert while preserving form/list.
+  Empty state is distinct from failure; edit inputs have accessible names.
+- Added pinned @playwright/test 1.66.1, playwright 1.66.1 and playwright-core 1.66.1
+  dev dependencies. Only these three packages were added; registry URLs remain
+  credential-free HTTPS registry.npmjs.org. Existing dependency fixes are preserved.
+- Added five no-mock E2E tests against real Vite/backend/MySQL. The script refuses
+  existing test resources, uses a separate project/volume and random loopback
+  frontend port, verifies UID, tests DB outage/recovery and cleans only owned data.
+- Added an independent e2e workflow job using the existing PR/main triggers and
+  contents: read. Backend HTTP/CRUD/DB-down gates remain unchanged. No branch
+  protection settings or publish/deploy paths were added or modified.
+- Updated README quickstart/architecture, frontend README, test guide, INCIDENTS,
+  RUNBOOK and CHANGELOG. Structured complex learnings are in
+  `.learnings/session_learnings.jsonl`; no existing schema was available, so the
+  record includes the stated schema_version/timestamp/problem/root_cause/resolution/
+  verification/prevention fields and an explicit status.
+
+### Actual local verification and evidence
+
+| Check / command | Observed result |
+| --- | --- |
+| Docker preflight | Engine 29.9.2, Compose v2.40.3, managed socket reachable |
+| Backend npm ci / npm test | 11 HTTP tests passed, 0 failed (host Node 24.22.1) |
+| Frontend npm ci / npm run lint / npm run build | Passed with Vite 8.4.5 and pinned Playwright; 5 build-output files inspected |
+| API target isolation | A build using an inert server-only target sentinel contained neither its URL, backend service URL nor API_PROXY_TARGET in dist; host default, Compose target and rewrite configuration checked |
+| Backend/frontend npm audit and npm audit --omit=dev | All four reports: 0 findings; these cover project inventories, not base OS/global npm |
+| scripts/test-e2e.sh (session build adaptations) | Exit 0: 4 normal tests + 1 DB-down test passed, 0 failed; Chromium 156.0.8078.79 controlled by Playwright 1.66.1 |
+| Browser CRUD | Real create/list/update/delete through frontend origin; reload persisted creates/updates and confirmed deletion |
+| Validation/error/empty | Native required validation, backend whitespace 400, duplicate-email 500 and correction/retry, empty DB UI and DB-down alert all passed |
+| Proxy HTTP paths | GET /api/health and GET/POST/PUT/DELETE /api/users reached backend; 400/404/500 JSON status/body forwarding checked |
+| App runtimes/recovery | Both apps uid=1000(node)/gid=1000(node); MySQL restart and all service health checks passed, final proxied health asserted 200 |
+| E2E isolation/refusal | Initial E2E run preserved original container IDs/start times/health; a pre-existing labeled sentinel volume caused refusal before build and was preserved |
+| Actual failure cleanup | After later ENOSPC failures, both disposable projects' containers/networks/volumes were absent; normal container IDs remain identical and both services healthy |
+| Existing backend real-MySQL suite | 11 HTTP + 1 CRUD + 1 DB-down tests passed in the first fresh run, but recovery failed with ENOSPC: overall suite failed. The later serialized retry failed MySQL initialization; no full fresh-suite success is claimed |
+| Planned npm-exit-42 cleanup check | Did not reach the injected npm failure because Docker/MySQL startup hit ENOSPC; recorded as incomplete, not passed |
+| Workflow / syntax / configuration / diff | actionlint, bash -n for both scripts, Compose config and whitespace checks passed |
+| Session material | Both images' saved OCI content inspected: 12 unique layers / 5,307 files and configs contained no actual session proxy URLs or CA contents; archive removed after inspection to recover space |
+| Secrets | Gitleaks 8.24.2 redacted Git-history and exact staged-snapshot scans passed with no findings before the local commit |
+
+The successful E2E run used the managed Cloud session's temporary Dockerfiles with
+BuildKit CA secret mounts and proxy mapping, with TLS verification enabled and npm
+build caches removed in the same layer. Frontend npm install runs as node, so its
+secret mount used uid/gid 1000. These temporary files, CA, browser artifacts, logs
+and archives are outside Git. The tracked Dockerfiles retain normal npm install
+steps. This is not a claim that the new tracked frontend Dockerfile has passed on
+an unmodified remote runner.
+
+Local evidence outside Git under `/workspace/scratch/`: `proxy-e2e-run1.log`
+(success), `proxy-backend-compose.log` (13 tests passed then recovery failed),
+`proxy-e2e-cleanup-fault.log` (startup failure), `proxy-backend-compose-final.log`
+(initialization failure), four `proxy-*-audit.json` reports and
+`proxy-original-stack-before.txt`. Playwright's configured trace/screenshot output
+is `proxy-e2e-artifacts/`; the successful browser run generated no failure trace.
+
+### Capacity RCA, 3-strike stop and remaining limits
+
+Two later checks ran concurrently and encountered ENOSPC in the managed Docker VFS
+filesystem. Host overlay capacity was 7.9 GB; inodes were not exhausted (22% used).
+After owned test cleanup, 2.1 GB was free. Removing only this task's inspected
+306 MB image archive increased that to 2.4 GB, but a serialized backend retry
+still failed creating schema sys with errno 28. That was the third failure from
+this cause. Further container test attempts were stopped; there was no fourth
+attempt, daemon restart, normal-volume deletion, broad prune or relaxed gate.
+The exact peak/daemon allocation was not measured; available host bytes alone did
+not prove adequate capacity.
+
+To complete the outstanding fresh backend recovery/fault-injection verification,
+provide more Cloud storage or a sufficiently sized environment, then run the
+suites sequentially. Inspect/review any proposed storage cleanup before removing
+resources belonging to another task. The original E2E run proved its full recovery
+and cleanup; it does not substitute for the unfinished fresh backend suite.
+
+After a Cloud resume, original container IDs were still identical and healthy,
+but start times differed from the initial snapshot. No command in this task
+stopped, recreated or restarted the normal stack; only the initial successful
+E2E-run comparison established unchanged start times throughout that run.
+
+Remote CI for this new branch has not run: no push is authorized or performed.
+The new job's browser installation on GitHub-hosted runners remains unverified.
+No base-image OS/global npm vulnerability scan or production browser/proxy test
+was performed. Vite is a development proxy, static output needs a separate release
+proxy, the API remains unauthenticated and there is no current server deployment.
+GCP and the former server remain retired and were not contacted.
+
+### Local delivery
+
+Delivery is a new local Conventional Commit on `feature/frontend-proxy-e2e`,
+`feat: add frontend API proxy and isolated browser E2E`. The staged diff passed
+whitespace checks; Gitleaks history and staged-file snapshot scans found no leaks.
+Only the explicit code/config/test/documentation/learning paths were staged;
+node_modules, dist, local env, failure artifacts, session Dockerfiles/CA, logs and
+archives are excluded. No push, merge, publication, deployment or GCP connection
+was performed. The documented incomplete backend-suite result remains a limitation;
+this local commit does not declare it passed.

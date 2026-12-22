@@ -88,7 +88,8 @@ this non-executable file readable; Git does not track the difference between 600
 
 ## CI and pre-commit review
 
-Push and pull-request events targeting `main` run `validate` then `integration`.
+Push and pull-request events targeting `main` run `validate`, followed by independent
+`integration` and `e2e` jobs.
 `validate` runs `npm test` and frontend lint/build. `integration` runs the same
 Compose script with a 15-minute job timeout. The backend is built once and tested
 directly; there are no publish/deploy jobs or GCP auth tests. Only `contents: read`
@@ -134,3 +135,72 @@ Update [Remediation Implemented](REMEDIATION.md#remediation-implemented) with pa
 versions, advisory applicability, command results and remaining limits. Follow the
 3-strike rule: stop if the same underlying cause fails three times, record the cause
 and evidence, and do not repeat the same attempt or relax security checks.
+
+## Frontend proxy and real browser E2E
+
+The new `e2e` CI job runs after validate alongside the unchanged backend integration
+job. It installs the locked Playwright 1.66.1 package and Chromium, then invokes:
+
+```bash
+(cd frontend && npm ci && npx playwright install --with-deps chromium)
+bash scripts/test-e2e.sh
+```
+
+This uses base Compose plus test/e2e overrides, project `fullstack-frontend-e2e`,
+no backend host port and a random frontend port on 127.0.0.1. Existing containers,
+volumes or networks for that test project cause refusal before build/cleanup.
+Only this guarded project's fresh users table is cleared to test the empty UI.
+The normal stack's seed records and volumes are not touched. One copy at a time.
+
+Five tests use real MySQL/backend/Vite, with no mocked API or network interception:
+
+1. Browser empty state backed by an empty disposable database.
+2. Browser create/list/edit/delete, with reloads confirming DB persistence/deletion.
+3. Native required-field validation, backend whitespace rejection (400), duplicate
+   email (500), and recovery by correcting the form while existing rows remain visible.
+4. GET/POST/PUT/DELETE and health through the frontend origin, asserting rewrite,
+   JSON responses and forwarded 400/404/500 status codes.
+5. With only test MySQL stopped: generic 500 responses for proxied health/users and
+   an accessible UI error that preserves the form and does not claim the DB is empty.
+
+The script checks non-root for both app services, restarts MySQL, waits for healthy
+backend/frontend and asserts proxied health 200. EXIT cleanup removes its resources
+on success or ordinary command failure. Forced termination (SIGKILL/runner loss)
+cannot execute a shell trap; see [RUNBOOK](../RUNBOOK.md) for inspection and cleanup.
+
+Playwright uses accessible labels/roles, unique synthetic data, response/state waits,
+one worker and no retries or fixed sleeps. Failures retain traces/screenshots under
+`test-results/e2e/` (gitignored) or `E2E_ARTIFACT_DIR` outside Git; CI uploads failure
+artifacts. The DB-down phase has its own output subdirectory to preserve prior traces.
+
+For Cloud's installed Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`.
+Use the same managed Docker socket and temporary proxy/CA technique documented above.
+`TEST_FRONTEND_DOCKERFILE` can select a session-only frontend Dockerfile; its npm RUN
+secret mount must use uid=1000,gid=1000 because npm installation runs as node. Keep
+the CA out of layers, remove npm's temporary build cache in that same RUN, and leave
+TLS verification enabled. The script forwards build arguments to both image builds.
+Do not add these environment-specific materials to tracked Dockerfiles.
+
+Check host-mode proxy configuration separately from Compose service-DNS targeting.
+A build with an inert `API_PROXY_TARGET` sentinel must not contain that value in
+`dist/`. `API_PROXY_TARGET` is not a browser environment variable. Backend HTTP/DB
+suites remain mandatory and do not substitute for browser checks.
+
+### Capacity limit observed in the managed Cloud session
+
+The first E2E run completed all five tests and recovery/cleanup. Later verification
+hit `No space left on device` three times across backend recovery, E2E fault-check
+startup and a serialized backend retry. The overlay was 7.9 GB; after cleanup it
+reported 2.4 GB available, which still did not establish sufficient daemon capacity.
+The third attempt failed creating MySQL's schema. Container starts were stopped at
+the 3-strike limit; no fourth attempt was made. Do not interpret the backend's 13
+passing tests before its failed recovery as a fully passing fresh backend suite.
+
+Run suites sequentially in constrained environments, avoid retaining large image
+archives and inspect daemon storage, not only inode counts. If capacity remains
+inadequate, expand storage or use a sufficiently sized environment before rerunning
+the backend suite and planned npm-exit-42 cleanup fault check. Never prune or stop
+the normal stack to force tests through. Failure cleanup was observed removing the
+owned resources after the actual Docker/DB startup failures; the npm-42 injection
+was not reached. CI jobs use separate runners, but this new workflow has not been
+run remotely because this task is local-only and no push is authorized.

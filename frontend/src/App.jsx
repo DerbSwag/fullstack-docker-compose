@@ -82,13 +82,10 @@ function App() {
     return <h1>Loading users...</h1>;
   }
 
-  if (error) {
-    return <h1>Error: {error}</h1>;
-  }
-
   return (
     <main>
       <h1>Users</h1>
+      {error && <p role="alert">Error: {error}</p>}
       <UserForm
         name={name}
         email={email}
@@ -97,6 +94,7 @@ function App() {
         onEmailChange={setEmail}
         onSubmit={handleSubmit}
       />
+      {users.length === 0 && !error && <p role="status">No users yet.</p>}
       <UserList
         users={users}
         editingId={editingId}

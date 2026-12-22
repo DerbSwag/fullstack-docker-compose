@@ -9,6 +9,7 @@ function createPool() {
     database: process.env.DB_NAME,
     waitForConnections: true,
     connectionLimit: 10,
+    ...(process.env.DB_SSL === "false" ? {} : { ssl: { rejectUnauthorized: false } }),
   });
 }
 

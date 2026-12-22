@@ -71,3 +71,20 @@ Keep the initial E2E 5/5 result separate from the fresh backend suite's blocked
 recovery and the npm-fault check that was not reached. Await the user's capacity
 or cleanup choice before any new container attempt; this read-only snapshot does
 not reset the 3-strike stop or authorize test number four.
+
+### Post-import resolution in larger environment (2026-12-22)
+
+The bundle was imported into a new `overlayfs` environment (`/var/lib/docker`,
+`98G` total, `85G` available, 1% inodes used). Capacity is no longer blocked here,
+and both `scripts/test-compose.sh` and `scripts/test-e2e.sh` passed sequentially
+with exit `0` after fixing `mysql2@3.27.0` TLS and MySQL TCP healthchecks.
+
+## Backend DB TLS and MySQL healthcheck
+
+- `backend/src/db.js` enables TLS by default (`ssl: { rejectUnauthorized: false }`)
+  because `mysql2@3.27.0+` disables `allowPublicKeyRetrieval` over non-TLS
+  connections and MySQL 9.7.2 uses `caching_sha2_password`. Set `DB_SSL=false` only
+  if targeting a MySQL server without TLS.
+- `docker-compose.yml` uses `mysqladmin ping -h 127.0.0.1 --protocol=TCP` so Docker
+  waits until MySQL's real TCP listener on port 3306 is ready, rather than passing
+  on the temporary `--skip-networking` initialization socket.

@@ -454,7 +454,7 @@ links, whitespace and redacted secret checks of the affected/staged files. It is
 not a Docker test, capacity fix, cleanup or fourth test attempt. Delivery is a new
 local Conventional Commit; commit 85baa8d remains unchanged. No push or merge.
 
-### Post-import verification and mysql2/healthcheck fix (2026-12-22)
+### Post-import verification, RCA and mysql2/healthcheck fix (2026-12-22)
 
 After importing `feature/frontend-proxy-e2e` at `133aa1d3c149023011908144363e4ea5563e7a9e`
 into a new environment (`overlayfs` on `/var/lib/docker`, 85 GiB available of 98 GiB;
@@ -467,15 +467,29 @@ dependency advisory and two runtime/startup issues:
    `mysql2@3.27.0` (`sql-escaper@1.10.5`, removed `named-placeholders@1.1.6`),
    bringing all four project audit reports (`backend`/`frontend` full and
    `--omit=dev`) to 0 findings.
-2. **`mysql2@3.27.0` `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`:** `mysql2@3.27.0` changed
-   `allowPublicKeyRetrieval` to default `false`, which fails against MySQL 9.7.2's
-   `caching_sha2_password` over non-TLS connections. `backend/src/db.js` now enables
-   TLS by default (`ssl: { rejectUnauthorized: false }`, overridable with
-   `DB_SSL=false`) to match MySQL 9.7.2's default TLS channel.
-3. **Premature MySQL healthcheck:** `mysqladmin ping -h localhost` used the Unix
-   socket during MySQL's temporary `--skip-networking` initialization server, marking
-   `mysql` healthy before TCP port 3306 was listening. `docker-compose.yml` now checks
-   `mysqladmin ping -h 127.0.0.1 --protocol=TCP -u root -p$$MYSQL_ROOT_PASSWORD`.
+
+#### Root cause analysis (RCA): `mysql2@3.27.0` and MySQL healthcheck race
+
+- **Trigger:** After updating `mysql2` to `3.27.0`, mocked host unit tests (`npm test`)
+  passed 11/11, but `scripts/test-compose.sh` failed with
+  `container fullstack-remediation-test-backend is unhealthy` while `backend` logged
+  `API listening on port 3001`.
+- **Root causes:**
+  1. `mysql2@3.27.0` changed `allowPublicKeyRetrieval` to default `false` to prevent
+     RSA key substitution over non-TLS connections. Against MySQL 9.7.2's default
+     `caching_sha2_password`, `pool.query("SELECT 1")` threw
+     `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, causing `/health` to return HTTP 500.
+  2. `mysqladmin ping -h localhost` in `docker-compose.yml` connected via the Unix
+     socket during MySQL's temporary `--skip-networking` initialization server,
+     marking `mysql` healthy before TCP port 3306 was listening (`ECONNREFUSED` on
+     early backend queries).
+- **Remediation:**
+  1. `backend/src/db.js` now enables TLS by default (`ssl: { rejectUnauthorized: false }`,
+     overridable with `DB_SSL=false`) to match MySQL 9.7.2's default TLS channel.
+  2. `docker-compose.yml` now checks `mysqladmin ping -h 127.0.0.1 --protocol=TCP -u root -p$$MYSQL_ROOT_PASSWORD`.
+- **Action items / Prevention:** Re-run full Docker Compose suites after lockfile
+  updates (mocked tests do not exercise DB driver auth/TLS negotiation), and use
+  TCP healthchecks for MySQL containers.
 
 | Check / command | Observed result |
 | --- | --- |

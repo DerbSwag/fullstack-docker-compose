@@ -122,4 +122,22 @@ as historical source only. No active workflow calls them. Do not use them to
 connect to or restore the retired server. A future deployment needs a separately
 reviewed environment, credentials, access controls and release process.
 
+## Lab architecture limitations (non-production)
+
+This repository is verified for local Docker Compose and CI testing, but is not
+hardened for direct public production exposure:
+
+1. **Database TLS without CA pinning (`backend/src/db.js`):** `createPool()` enables
+   TLS by default with `ssl: { rejectUnauthorized: false }` to support MySQL 9.7.2's
+   self-signed certificate and `caching_sha2_password` inside the private Compose
+   network (`fullstack-network`). For production, mount a trusted CA certificate and
+   pin it (`ssl: { ca: fs.readFileSync(...) }`) instead of disabling certificate verification.
+2. **No API authentication:** Endpoints (`/users`, `/health`) do not require an API
+   key, JWT, or session cookie, and are intended only for loopback (`127.0.0.1`) lab
+   testing. Production exposure requires authentication and authorization checks.
+3. **Vite dev proxy for local dev/test only:** The frontend container runs Vite's
+   development server to proxy `/api/*` in local and E2E runs. Production hosting
+   should serve the static `frontend/dist/` build behind a dedicated reverse proxy
+   (such as Nginx or Caddy) with TLS termination, rate limiting, and security headers.
+
 License: [Apache 2.0](LICENSE).
